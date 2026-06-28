@@ -637,6 +637,8 @@ public class MainForm : Form
 
 	private StateHolder states;
 
+	private string _autoSaveDirectory;
+
 	private WAVEFORMATEX fmt;
 
 	private List<int> packetnums;
@@ -3526,7 +3528,10 @@ public class MainForm : Form
 
 	private void ReceiveSimplexToolStripMenuItem_Click(object sender, EventArgs e)
 	{
-		StartReceiveSimplex();
+		if (SelectAutoSaveDirectory())
+		{
+			StartReceiveSimplex();
+		}
 	}
 
 	private void ReceiveFromWAVFileToolStripMenuItem_Click(object sender, EventArgs e)
@@ -3536,7 +3541,10 @@ public class MainForm : Form
 
 	private void ReceiveWithRetryToolStripMenuItem_Click(object sender, EventArgs e)
 	{
-		StartReceiveWithRetry();
+		if (SelectAutoSaveDirectory())
+		{
+			StartReceiveWithRetry();
+		}
 	}
 
 	private void SendSimplexButton_Click(object sender, EventArgs e)
@@ -3556,7 +3564,10 @@ public class MainForm : Form
 
 	private void ReceiveSimplexButton_Click(object sender, EventArgs e)
 	{
-		StartReceiveSimplex();
+		if (SelectAutoSaveDirectory())
+		{
+			StartReceiveSimplex();
+		}
 	}
 
 	private void ReceiveFromWAVFileButton_Click(object sender, EventArgs e)
@@ -3566,7 +3577,10 @@ public class MainForm : Form
 
 	private void ReceiveWithRetryButton_Click(object sender, EventArgs e)
 	{
-		StartReceiveWithRetry();
+		if (SelectAutoSaveDirectory())
+		{
+			StartReceiveWithRetry();
+		}
 	}
 
 	private void SendSimplexButton_DragDrop(object sender, DragEventArgs e)
@@ -4188,6 +4202,67 @@ public class MainForm : Form
 		}
 	}
 
+	private void SaveReceivedFile(StateHolder states)
+	{
+		if (string.IsNullOrEmpty(_autoSaveDirectory))
+		{
+			return;
+		}
+
+		if (states.receivebytes > 0)
+		{
+			string baseName = string.IsNullOrEmpty(states.filename) ? ("received_" + DateTime.Now.ToString("yyyyMMdd_HHmmss")) : states.filename;
+			if (!states.receivefin)
+			{
+				baseName += ".partial";
+			}
+
+			string fullPath = Path.Combine(_autoSaveDirectory, baseName);
+			if (File.Exists(fullPath))
+			{
+				string dir = Path.GetDirectoryName(fullPath);
+				string fileNoExt = Path.GetFileNameWithoutExtension(fullPath);
+				string ext = Path.GetExtension(fullPath);
+				int count = 1;
+				while (File.Exists(fullPath))
+				{
+					fullPath = Path.Combine(dir, $"{fileNoExt} ({count}){ext}");
+					count++;
+				}
+			}
+
+			try
+			{
+				using (FileStream fileStream = new FileStream(fullPath, FileMode.Create))
+				{
+					fileStream.Write(states.filecontents.ToArray(), 0, states.filecontents.Count);
+				}
+			}
+			catch (Exception ex)
+			{
+				MessageBox.Show("Failed to save file: " + ex.Message, "Error");
+			}
+		}
+		else if (states.receivefin)
+		{
+			MessageBox.Show("Cannot Receive File Information", "Error");
+		}
+	}
+
+	private bool SelectAutoSaveDirectory()
+	{
+		using (FolderBrowserDialog folderBrowserDialog = new FolderBrowserDialog())
+		{
+			folderBrowserDialog.Description = "Select Folder to Save Received Files";
+			if (folderBrowserDialog.ShowDialog(this) == DialogResult.OK)
+			{
+				_autoSaveDirectory = folderBrowserDialog.SelectedPath;
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void StartReceiveSimplex()
 	{
 		EnableButtons(enable: false);
@@ -4257,27 +4332,40 @@ public class MainForm : Form
 			return;
 		}
 		StopRecord();
-		if (states.receivebytes > 0)
+		if (_autoSaveDirectory != null)
 		{
-			if (states.receivefin)
+			SaveReceivedFile(states);
+			if (!stopflag)
 			{
-				SaveFileDialog1.FileName = states.filename;
+				StartReceiveSimplex();
+				return;
 			}
-			else
-			{
-				SaveFileDialog1.FileName = states.filename + ".partial";
-			}
-			SaveFileDialog1.Filter = "All Files(*.*)|*.*";
-			SaveFileDialog1.OverwritePrompt = true;
-			if (SaveFileDialog1.ShowDialog() == DialogResult.OK)
-			{
-				using FileStream fileStream = new FileStream(SaveFileDialog1.FileName, FileMode.Create);
-				fileStream.Write(states.filecontents.ToArray(), 0, states.filecontents.Count);
-			}
+			_autoSaveDirectory = null;
 		}
-		else if (states.receivefin)
+		else
 		{
-			MessageBox.Show("Cannot Receive File Information", "Error");
+			if (states.receivebytes > 0)
+			{
+				if (states.receivefin)
+				{
+					SaveFileDialog1.FileName = states.filename;
+				}
+				else
+				{
+					SaveFileDialog1.FileName = states.filename + ".partial";
+				}
+				SaveFileDialog1.Filter = "All Files(*.*)|*.*";
+				SaveFileDialog1.OverwritePrompt = true;
+				if (SaveFileDialog1.ShowDialog() == DialogResult.OK)
+				{
+					using FileStream fileStream = new FileStream(SaveFileDialog1.FileName, FileMode.Create);
+					fileStream.Write(states.filecontents.ToArray(), 0, states.filecontents.Count);
+				}
+			}
+			else if (states.receivefin)
+			{
+				MessageBox.Show("Cannot Receive File Information", "Error");
+			}
 		}
 		mode = RunModeType.Idle;
 		EnableButtons(enable: true);
@@ -4572,27 +4660,40 @@ public class MainForm : Form
 			}
 			StopRecord();
 			StopPlay();
-			if (states.receivebytes > 0)
+			if (_autoSaveDirectory != null)
 			{
-				if (states.receivefin)
+				SaveReceivedFile(states);
+				if (!stopflag)
 				{
-					SaveFileDialog1.FileName = states.filename;
+					StartReceiveWithRetry();
+					return;
 				}
-				else
-				{
-					SaveFileDialog1.FileName = states.filename + ".partial";
-				}
-				SaveFileDialog1.Filter = "All Files(*.*)|*.*";
-				SaveFileDialog1.OverwritePrompt = true;
-				if (SaveFileDialog1.ShowDialog() == DialogResult.OK)
-				{
-					using FileStream fileStream = new FileStream(SaveFileDialog1.FileName, FileMode.Create);
-					fileStream.Write(states.filecontents.ToArray(), 0, states.filecontents.Count);
-				}
+				_autoSaveDirectory = null;
 			}
-			else if (states.receivefin)
+			else
 			{
-				MessageBox.Show("Cannot Receive File Information", "Error");
+				if (states.receivebytes > 0)
+				{
+					if (states.receivefin)
+					{
+						SaveFileDialog1.FileName = states.filename;
+					}
+					else
+					{
+						SaveFileDialog1.FileName = states.filename + ".partial";
+					}
+					SaveFileDialog1.Filter = "All Files(*.*)|*.*";
+					SaveFileDialog1.OverwritePrompt = true;
+					if (SaveFileDialog1.ShowDialog() == DialogResult.OK)
+					{
+						using FileStream fileStream = new FileStream(SaveFileDialog1.FileName, FileMode.Create);
+						fileStream.Write(states.filecontents.ToArray(), 0, states.filecontents.Count);
+					}
+				}
+				else if (states.receivefin)
+				{
+					MessageBox.Show("Cannot Receive File Information", "Error");
+				}
 			}
 			mode = RunModeType.Idle;
 			EnableButtons(enable: true);
