@@ -4537,6 +4537,7 @@ public class MainForm : Form
 	{
 		checked
 		{
+			bool finishedflag = false;
 			switch (submode)
 			{
 			case 0:
@@ -4628,7 +4629,7 @@ public class MainForm : Form
 					byte[] recordBytes = GetRecordBytes();
 					if (recordBytes.Length == 0)
 					{
-						stopflag = true;
+						finishedflag = true;
 					}
 					num = AnalyzeDataPacket(recordBytes, states.rcv_framesize, states);
 				}
@@ -4649,12 +4650,16 @@ public class MainForm : Form
 			case 2:
 				if (IsPlayBufferEmpty())
 				{
-					stopflag = true;
+					finishedflag = true;
 				}
 				break;
 			}
 			UpdateProgress(states);
-			if (!stopflag)
+			if (stopflag)
+			{
+				finishedflag = true;
+			}
+			if (!finishedflag)
 			{
 				return;
 			}
