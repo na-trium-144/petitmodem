@@ -295,6 +295,12 @@ public class MainForm : Form
 
 		public int lastreqpacket;
 
+		public long lastProgressBytes = -1;
+
+		public DateTime lastProgressTime;
+
+		public double lastCalculatedSpeed;
+
 		public StateHolder()
 		{
 			protocolbuf = new List<byte>();
@@ -3731,8 +3737,7 @@ public class MainForm : Form
 			{
 				int num = st.sendpacketnum * st.snd_framesize;
 				int num2 = st.maxpacketsnum * st.snd_framesize;
-				double num3 = (double)num / DateTime.Now.Subtract(states.starttime).TotalSeconds;
-				InfoTextBox.Text = Conversions.ToString(num) + "/" + Conversions.ToString(num2) + " (" + num3.ToString("0.00") + " byte/sec)";
+				InfoTextBox.Text = Conversions.ToString(num) + "/" + Conversions.ToString(num2) + " (" + GetRemainingTime(num, num2, st) + ")";
 				using (Graphics graphics3 = Graphics.FromImage(bmp))
 				{
 					graphics3.Clear(Color.Black);
@@ -3750,8 +3755,7 @@ public class MainForm : Form
 			{
 				int num4 = st.sendpacketnum * st.snd_framesize;
 				int num5 = st.maxpacketsnum * st.snd_framesize;
-				double num6 = (double)num4 / DateTime.Now.Subtract(states.starttime).TotalSeconds;
-				InfoTextBox.Text = Conversions.ToString(num4) + "/" + Conversions.ToString(num5) + " (" + num6.ToString("0.00") + " byte/sec)";
+				InfoTextBox.Text = Conversions.ToString(num4) + "/" + Conversions.ToString(num5) + " (" + GetRemainingTime(num4, num5, st) + ")";
 				using (Graphics graphics4 = Graphics.FromImage(bmp))
 				{
 					graphics4.Clear(Color.Black);
@@ -3765,7 +3769,7 @@ public class MainForm : Form
 			case RunModeType.ReceiveFromWAV:
 			case RunModeType.ReceiveWithRetry:
 			{
-				InfoTextBox.Text = Conversions.ToString(st.receivebytes) + "/" + Conversions.ToString(st.filesize) + " (" + ((double)st.receivebytes / DateTime.Now.Subtract(states.starttime).TotalSeconds).ToString("0.00") + " bytes/sec)";
+				InfoTextBox.Text = Conversions.ToString(st.receivebytes) + "/" + Conversions.ToString(st.filesize) + " (" + GetRemainingTime(st.receivebytes, st.filesize, st) + ")";
 				using (Graphics graphics2 = Graphics.FromImage(bmp))
 				{
 					graphics2.Clear(Color.Black);
@@ -3800,6 +3804,51 @@ public class MainForm : Form
 			}
 			}
 		}
+	}
+
+	private string GetRemainingTime(long current, long total, StateHolder st)
+	{
+		if (st.lastProgressBytes == -1)
+		{
+			st.lastProgressBytes = current;
+			st.lastProgressTime = st.starttime;
+			st.lastCalculatedSpeed = 0.0;
+		}
+		else if (current != st.lastProgressBytes)
+		{
+			double elapsedFromStart = DateTime.Now.Subtract(st.starttime).TotalSeconds;
+			if (elapsedFromStart > 0.5 && current > 0)
+			{
+				st.lastCalculatedSpeed = (double)current / elapsedFromStart;
+				st.lastProgressTime = DateTime.Now;
+				st.lastProgressBytes = current;
+			}
+		}
+
+		if (st.lastCalculatedSpeed <= 0.0)
+		{
+			return "残り --:--";
+		}
+
+		double timeSinceLastUpdate = DateTime.Now.Subtract(st.lastProgressTime).TotalSeconds;
+		if (timeSinceLastUpdate > 20.0)
+		{
+			return "残り --:--";
+		}
+
+		long remainingBytesAtLastUpdate = total - st.lastProgressBytes;
+		double remainingSeconds = (double)remainingBytesAtLastUpdate / st.lastCalculatedSpeed - timeSinceLastUpdate;
+		if (remainingSeconds < 0.0)
+		{
+			remainingSeconds = 0.0;
+		}
+
+		TimeSpan timeSpan = TimeSpan.FromSeconds(remainingSeconds);
+		if (timeSpan.TotalHours >= 1.0)
+		{
+			return string.Format("残り {0}:{1:00}:{2:00}", (int)timeSpan.TotalHours, timeSpan.Minutes, timeSpan.Seconds);
+		}
+		return string.Format("残り {0:00}:{1:00}", timeSpan.Minutes, timeSpan.Seconds);
 	}
 
 	private void CalcCRCTable()
