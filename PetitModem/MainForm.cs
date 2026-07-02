@@ -2027,6 +2027,17 @@ public class MainForm : Form
 
 	public void OnRecord(IntPtr hwi, IntPtr whptr)
 	{
+		if (wi_filest == null && wi_handle == IntPtr.Zero)
+		{
+			return;
+		}
+		if (wi_handle != IntPtr.Zero)
+		{
+			if (hwi != wi_handle || wi_ptrs == null || Array.IndexOf(wi_ptrs, whptr) < 0)
+			{
+				return;
+			}
+		}
 		byte[] array = new byte[0];
 		checked
 		{
@@ -2722,6 +2733,13 @@ public class MainForm : Form
 		if (wo_handle == IntPtr.Zero && wo_filest == null)
 		{
 			return;
+		}
+		if (wo_handle != IntPtr.Zero)
+		{
+			if (hwo != wo_handle || wo_ptrs == null || Array.IndexOf(wo_ptrs, whptr) < 0)
+			{
+				return;
+			}
 		}
 		checked
 		{
